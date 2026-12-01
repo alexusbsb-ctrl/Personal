@@ -4,19 +4,20 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(FetchContent)
-FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.4 GIT_SHALLOW TRUE)
+FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.10 GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(PhysisPiano
     COMPANY_NAME "Physis Audio"
     PLUGIN_MANUFACTURER_CODE Phys
     PLUGIN_CODE PhPn
-    FORMATS VST3 Standalone
+    FORMATS VST3
     PRODUCT_NAME "Physis Piano"
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
+    VST3_AUTO_MANIFEST FALSE
     VST3_CATEGORIES Instrument Synth)
 
 target_sources(PhysisPiano PRIVATE
@@ -29,4 +30,4 @@ target_compile_definitions(PhysisPiano PUBLIC
 
 target_link_libraries(PhysisPiano PRIVATE
     juce::juce_audio_utils juce::juce_dsp
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
