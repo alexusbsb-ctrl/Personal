@@ -11,6 +11,15 @@ Nenhum sample: o som é calculado em tempo real.
 - **Abafadores e pedal de sustain** (as 18 teclas agudas não têm abafador, como num piano real).
 - **Tampo harmônico**: banco de ressonadores modais. **Sala**: reverb Schroeder estéreo.
 
+## Timbre v3 (referência: pianos de cauda amostrados, ex. Salamander/Steinway D)
+- Duplo decaimento e batimentos (cordas/polarizações com perdas e afinações levemente diferentes).
+- Inarmonicidade com 2–4 estágios de dispersão (mais nos graves).
+- Brilho dependente da velocidade (toques leves bem mais escuros), pulso do feltro assimétrico.
+- Parciais fantasmas (não-linearidade leve da corda, cresce com a força do toque).
+- Batida do martelo/tecla no tampo e ruído do abafador ao soltar a tecla.
+- Tampo com 14 modos e ressonância simpática das cordas (mais forte com o pedal).
+- Reflexões iniciais + reverb estéreo mais denso, limitador suave na saída.
+
 ## Compilar
 Requisitos: CMake ≥ 3.22, compilador C++20 (Visual Studio 2022), Git.
 
