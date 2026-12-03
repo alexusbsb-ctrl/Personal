@@ -1,1 +1,26 @@
-
+name: Compilar VST3 Windows
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar Windows x64
+        run: cmake -S . -B build -A x64 -DBUILD_TESTING=ON
+      - name: Compilar instrumento e testes
+        run: cmake --build build --config Release --parallel 2
+      - name: Testar modelagem física
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Publicar VST3 e aplicativo independente
+        uses: actions/upload-artifact@v4
+        with:
+          name: Resonanz-Bass-Windows-x64
+          path: |
+            build/ResonanzBass_artefacts/Release/VST3/*.vst3
+            build/ResonanzBass_artefacts/Release/Standalone/*.exe
+          if-no-files-found: error
