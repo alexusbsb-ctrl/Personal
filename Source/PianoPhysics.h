@@ -29,7 +29,12 @@ struct PianoParams {
   double a4Hz = 440.0;               // 432 - 448 Hz
   double stretchTuning = 1.0;        // 0.0 - 1.5
   double masterVolume = 0.82;        // 0.0 - 1.0
+  // Instrument model: 0 = Piano, 1 = Rhodes, 2 = Synth, 3 = Pad
+  int instrument = 0;
 };
+
+enum InstrumentModel : int { kPiano = 0, kRhodes = 1, kSynth = 2, kPad = 3 };
+inline constexpr int kNumInstrumentModels = 4;
 
 struct PianoPreset {
   const char* id;
@@ -52,7 +57,7 @@ struct PartialBank {
   int count = 0;
 };
 
-inline constexpr std::array<PianoPreset, 4> kPresets{{
+inline constexpr std::array<PianoPreset, 10> kPresets{{
     {
         "concert-d274",
         "Concert D-274",
@@ -76,6 +81,42 @@ inline constexpr std::array<PianoPreset, 4> kPresets{{
         "Feltro Cinema",
         "Feltro macio entre martelos e cordas",
         {0.22, 0.16, 0.62, 0.80, 1.35, 0.72, 0.82, 0.38, 1.25, 0.48, 438.0, 0.85, 0.88},
+    },
+    {
+        "synth-analog-lead",
+        "Synth Analog Lead",
+        "Dente-de-serra brilhante - sustain enquanto a tecla segura",
+        {0.85, 0.10, 0.0, 0.0, 1.6, 0.0, 0.25, 0.95, 1.0, 0.18, 440.0, 0.0, 0.72, kSynth},
+    },
+    {
+        "synth-warm-poly",
+        "Synth Warm Poly",
+        "Polifonico quente - filtro mais fechado e detune largo",
+        {0.45, 0.14, 0.0, 0.0, 2.2, 0.0, 0.40, 0.55, 1.2, 0.30, 440.0, 0.0, 0.76, kSynth},
+    },
+    {
+        "pad-aurora",
+        "Pad Aurora",
+        "Ataque lento e cauda longa - textura etérea",
+        {0.40, 0.15, 0.0, 0.0, 2.0, 0.30, 0.45, 0.70, 1.5, 0.62, 440.0, 0.0, 0.80, kPad},
+    },
+    {
+        "pad-deep-strings",
+        "Pad Deep Strings",
+        "Pad escuro e encorpado - ideal para fundos",
+        {0.25, 0.18, 0.0, 0.0, 2.5, 0.40, 0.70, 0.40, 1.6, 0.55, 440.0, 0.0, 0.84, kPad},
+    },
+    {
+        "rhodes-classic",
+        "Rhodes Classic",
+        "Piano eletrico de tine - corpo redondo e sino suave",
+        {0.55, 0.12, 0.0, 0.0, 0.5, 0.20, 0.35, 0.75, 1.0, 0.20, 440.0, 0.0, 0.84, kRhodes},
+    },
+    {
+        "rhodes-bell",
+        "Rhodes Bell",
+        "Tine em destaque - brilho de sino e chorus",
+        {0.90, 0.10, 0.0, 0.0, 1.4, 0.25, 0.30, 0.95, 1.2, 0.35, 440.0, 0.0, 0.80, kRhodes},
     },
 }};
 
@@ -107,6 +148,7 @@ inline PianoParams clampPianoParams(const PianoParams& p) {
   out.a4Hz = clampValue(p.a4Hz, 432.0, 448.0);
   out.stretchTuning = clampValue(p.stretchTuning, 0.0, 1.5);
   out.masterVolume = clampValue(p.masterVolume, 0.0, 1.0);
+  out.instrument = std::min(kNumInstrumentModels - 1, std::max(0, p.instrument));
   return out;
 }
 
@@ -144,6 +186,63 @@ inline double strikePointWeight(int partialNumber, double strikeAlpha) {
   return std::abs(std::sin(static_cast<double>(partialNumber) * kPi * alpha));
 }
 
+// Non-piano models (Rhodes tine, subtractive-style synth, pad). Harmonic spectra
+// with model-specific envelopes; hammerHardness acts as brightness, decayScale
+// as release/sustain length, unisonWidth as chorus detune (cents).
+inline PartialBank computeElectricPartials(
+    int nMidi, double vel, const PianoParams& params, double f0, double nyquist) {
+  PartialBank bank{};
+  double energy = 0.0;
+  const double bright = params.hammerHardness;
+  const int model = params.instrument;
+
+  for (int n = 1; n <= kMaxPartials; ++n) {
+    double ratio = static_cast<double>(n);
+    if (model == kRhodes && n == kMaxPartials) ratio = 7.1;  // tine bell component
+    const double freq = f0 * ratio;
+    if (freq >= nyquist * 0.92) break;
+    const double nd = static_cast<double>(n);
+
+    double amp = 0.0, decaySec = 1.0, dampedDecaySec = 0.2;
+    if (model == kRhodes) {
+      const double tineRoll = 2.6 - bright * 0.9 - vel * 0.7;
+      amp = n == kMaxPartials ? (0.10 + 0.35 * bright) * vel * vel
+                              : std::pow(nd, -std::max(1.2, tineRoll));
+      if (n == 2) amp *= 0.6 + 0.5 * vel;  // bark grows with velocity
+      const double base = (3.6 * std::pow(0.965, static_cast<double>(nMidi - 21)) + 0.9) * params.decayScale;
+      decaySec = n == kMaxPartials ? 0.12 + 0.1 * bright : base / (1.0 + 0.55 * (nd - 1.0));
+      dampedDecaySec = std::min(decaySec, 0.09);
+    } else if (model == kSynth) {
+      amp = 1.0 / nd;  // sawtooth
+      const double cutoff = 300.0 + 7000.0 * bright * (0.5 + 0.5 * vel);
+      amp /= std::sqrt(1.0 + std::pow(freq / cutoff, 4.0));
+      decaySec = 40.0 * params.decayScale;  // sustains while held
+      dampedDecaySec = 0.08 + 0.25 * params.decayScale;
+    } else {  // Pad
+      amp = std::pow(nd, -1.5) * (n % 2 == 0 ? 0.7 : 1.0);
+      const double cutoff = 250.0 + 3800.0 * bright;
+      amp /= std::sqrt(1.0 + std::pow(freq / cutoff, 4.0));
+      decaySec = 60.0 * params.decayScale;
+      dampedDecaySec = 0.6 + 1.4 * params.decayScale;
+    }
+
+    const double beatHz = (params.unisonWidth > 0.01 && n <= 8)
+        ? freq * (std::pow(2.0, params.unisonWidth / 1200.0) - 1.0)
+        : 0.0;
+    bank.items[static_cast<size_t>(bank.count)] = {n, freq, amp, decaySec, dampedDecaySec, beatHz};
+    bank.count++;
+    energy += amp;
+  }
+
+  if (energy <= 0.0) energy = 1.0;
+  const double velCurve = model == kPad ? 0.55 + 0.45 * vel : 0.14 + 0.86 * std::pow(vel, 1.2);
+  const double modelGain = model == kSynth ? 1.25 : (model == kPad ? 1.6 : 1.0);
+  for (int i = 0; i < bank.count; ++i) {
+    bank.items[static_cast<size_t>(i)].amp = (bank.items[static_cast<size_t>(i)].amp / energy) * velCurve * modelGain;
+  }
+  return bank;
+}
+
 inline PartialBank computeVoicePartials(
     int midi,
     double velocity,
@@ -155,6 +254,10 @@ inline PartialBank computeVoicePartials(
   const double vel = clampVelocity(velocity);
   const double f0 = midiToFundamentalHz(nMidi, params.a4Hz, params.stretchTuning);
   const double B = inharmonicityB(nMidi, params.stiffness);
+
+  if (params.instrument != kPiano) {
+    return computeElectricPartials(nMidi, vel, params, f0, nyquist);
+  }
 
   const double effectiveHardness = params.hammerHardness * (unaCorda ? 0.68 : 1.0);
   const double rolloffExp = 2.35 - effectiveHardness * 0.95 - vel * 0.65;

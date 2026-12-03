@@ -30,6 +30,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ResonanzAudioProcessor::crea
   params.push_back(std::make_unique<FloatParam>(juce::ParameterID{"stretchTuning", 1}, "Railsback Stretch", Range(0.00f, 1.50f, 0.001f), static_cast<float>(d.stretchTuning)));
   params.push_back(std::make_unique<FloatParam>(juce::ParameterID{"masterVolume", 1}, "Master Volume", Range(0.00f, 1.00f, 0.001f), static_cast<float>(d.masterVolume)));
 
+  params.push_back(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"instrument", 1}, "Instrument", juce::StringArray{"Piano", "Rhodes", "Synth", "Pad"}, d.instrument));
+
   return {params.begin(), params.end()};
 }
 
@@ -52,6 +54,7 @@ resonanz::PianoParams ResonanzAudioProcessor::readParamsFromAPVTS() const {
   p.a4Hz = getVal("a4Hz");
   p.stretchTuning = getVal("stretchTuning");
   p.masterVolume = getVal("masterVolume");
+  p.instrument = static_cast<int>(std::lround(getVal("instrument")));
   return p;
 }
 
@@ -74,6 +77,7 @@ void ResonanzAudioProcessor::applyPresetParams(const resonanz::PianoParams& p) {
   setParam("a4Hz", p.a4Hz);
   setParam("stretchTuning", p.stretchTuning);
   setParam("masterVolume", p.masterVolume);
+  setParam("instrument", static_cast<double>(p.instrument));
 }
 
 void ResonanzAudioProcessor::prepareToPlay(double sampleRate, int) {

@@ -237,9 +237,13 @@ class PianoSynthEngine {
     const double pan = (static_cast<double>(n - 60) / 44.0) * 0.55;
     slot->panL = std::cos((pan + 1.0) * kPi * 0.25);
     slot->panR = std::sin((pan + 1.0) * kPi * 0.25);
-    slot->attackSamples = std::max(12, static_cast<int>((0.0012 + (1.0 - vel) * 0.0032) * sampleRate));
+    double attackSec = 0.0012 + (1.0 - vel) * 0.0032;
+    if (params.instrument == kRhodes) attackSec = 0.002;
+    else if (params.instrument == kSynth) attackSec = 0.006;
+    else if (params.instrument == kPad) attackSec = 0.45 + 0.6 * params.decayScale;
+    slot->attackSamples = std::max(12, static_cast<int>(attackSec * sampleRate));
     slot->sampleAge = 0;
-    slot->thumpEnv = params.actionNoise * (0.045 + 0.14 * vel * vel);
+    slot->thumpEnv = params.instrument == kPiano ? params.actionNoise * (0.045 + 0.14 * vel * vel) : 0.0;
     slot->thumpDecay = std::exp(-1.0 / (0.011 * sampleRate));
     slot->thumpLp = 0.0;
     const double hammerCutoff = 450.0 + params.hammerHardness * 2600.0 * vel;
