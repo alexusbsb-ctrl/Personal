@@ -53,7 +53,22 @@ int main() {
   check(softBank.items[0].amp < normalBank.items[0].amp, "Una Corda softens partial amplitude");
   check(softBank.items[0].beatHz < normalBank.items[0].beatHz, "Una Corda reduces unison beating");
 
-  // 6. Full stereo DSP synthesis & stability check
+  // 6. Acoustic grand aftersound, bass coupling and two-stage decay
+  const auto bassBank = computeVoicePartials(28, 0.8, kPresets[0].params, false);
+  check(c4Bank.items[0].decaySec > 8.0, "Acoustic C4 has a long grand-piano aftersound");
+  check(bassBank.items[0].amp > bassBank.items[1].amp,
+        "Bass fundamental keeps more weight than its second partial");
+  check(c4Bank.items[0].earlyDecaySec < c4Bank.items[0].decaySec &&
+            c4Bank.items[0].earlyAmount > 0.0,
+        "Acoustic strings have separate prompt and aftersound decay stages");
+
+  int acousticPresetCount = 0;
+  for (const auto& preset : kPresets) {
+    if (preset.params.instrument == kPiano) ++acousticPresetCount;
+  }
+  check(acousticPresetCount == 8, "Exactly eight acoustic piano presets are available");
+
+  // 7. Full stereo DSP synthesis & stability check
   PianoSynthEngine engine;
   engine.prepare(48000.0);
   engine.updateParams(kPresets[0].params);
@@ -87,6 +102,29 @@ int main() {
   double tailPeak = 0.0;
   for (float s : bufL) tailPeak = std::max(tailPeak, static_cast<double>(std::abs(s)));
   check(tailPeak < peak * 0.25, "Notes damp smoothly after release");
+
+  // 8. Every acoustic preset renders finite, audible, bounded bass and mid notes.
+  for (size_t presetIndex = 0; presetIndex < 8; ++presetIndex) {
+    PianoSynthEngine presetEngine;
+    presetEngine.prepare(48000.0);
+    presetEngine.updateParams(kPresets[presetIndex].params);
+    presetEngine.noteOn(28, 0.90);
+    presetEngine.noteOn(52, 0.82);
+    presetEngine.noteOn(60, 0.82);
+
+    std::vector<float> presetL(4096, 0.0f);
+    std::vector<float> presetR(4096, 0.0f);
+    presetEngine.processBlock(presetL.data(), presetR.data(), 4096);
+    bool presetFinite = true;
+    double presetPeak = 0.0;
+    for (size_t i = 0; i < presetL.size(); ++i) {
+      presetFinite = presetFinite && std::isfinite(presetL[i]) && std::isfinite(presetR[i]);
+      presetPeak = std::max(presetPeak, static_cast<double>(std::max(
+          std::abs(presetL[i]), std::abs(presetR[i]))));
+    }
+    check(presetFinite && presetPeak > 0.01 && presetPeak <= 1.0,
+          "Acoustic preset renders stable, audible and bounded stereo audio");
+  }
 
   return failures == 0 ? 0 : 1;
 }

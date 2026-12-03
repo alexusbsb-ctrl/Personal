@@ -7,7 +7,8 @@
 
 namespace resonanz {
 
-inline constexpr int kMaxPartials = 14;
+inline constexpr int kMaxPartials = 20;
+inline constexpr int kMaxElectricPartials = 14;
 inline constexpr int kMaxVoices = 24;
 inline constexpr double kPi = 3.14159265358979323846;
 
@@ -50,6 +51,9 @@ struct PartialSpec {
   double decaySec = 1.0;
   double dampedDecaySec = 0.08;
   double beatHz = 0.0;
+  // Real piano strings have a fast initial decay followed by a long aftersound.
+  double earlyDecaySec = 0.35;
+  double earlyAmount = 0.0;
 };
 
 struct PartialBank {
@@ -61,50 +65,50 @@ inline constexpr std::array<PianoPreset, 14> kPresets{{
     {
         "concert-d274",
         "Concert D-274",
-        "Cauda de concerto 274 cm - tampa aberta",
-        {0.62, 0.125, 0.28, 1.0, 0.9, 0.55, 0.65, 0.92, 1.05, 0.32, 440.0, 1.0, 0.82},
+        "Cauda de concerto 274 cm - grave profundo e tampa aberta",
+        {0.56, 0.123, 0.30, 0.82, 0.55, 0.72, 0.88, 0.90, 1.18, 0.24, 440.0, 0.90, 0.78},
     },
     {
         "intimate-studio",
         "Studio M-180",
-        "Meia-cauda proximo - microfones intimos",
-        {0.48, 0.135, 0.42, 1.15, 0.65, 0.42, 0.72, 0.62, 0.92, 0.16, 440.0, 0.95, 0.84},
+        "Meia-cauda proximo - madeira, ar e microfones intimos",
+        {0.43, 0.132, 0.34, 0.90, 0.48, 0.55, 0.82, 0.55, 1.02, 0.12, 440.0, 0.88, 0.80},
     },
     {
         "bright-chamber",
         "Chamber Brillante",
-        "Martelos firmes - brilho de musica de camara",
-        {0.82, 0.112, 0.24, 0.88, 1.15, 0.62, 0.58, 1.0, 1.15, 0.38, 442.0, 1.1, 0.80},
+        "Martelos firmes - brilho natural de musica de camara",
+        {0.68, 0.118, 0.24, 0.78, 0.70, 0.68, 0.76, 0.88, 1.12, 0.28, 442.0, 1.0, 0.78},
     },
     {
         "felt-cinema",
         "Feltro Cinema",
-        "Feltro macio entre martelos e cordas",
-        {0.22, 0.16, 0.62, 0.80, 1.35, 0.72, 0.82, 0.38, 1.25, 0.48, 438.0, 0.85, 0.88},
+        "Feltro macio - ataque veludado e ressonancia longa",
+        {0.16, 0.155, 0.38, 0.68, 0.80, 0.78, 0.90, 0.30, 1.34, 0.34, 438.0, 0.78, 0.83},
     },
     {
         "vintage-upright",
         "Vintage Upright",
-        "Piano de armario antigo - cordas curtas e leve desafinacao",
-        {0.58, 0.14, 0.55, 1.45, 1.9, 0.35, 0.78, 0.50, 0.78, 0.18, 440.0, 0.70, 0.82},
+        "Piano de armario antigo - corpo de madeira e leve desafinacao",
+        {0.52, 0.142, 0.46, 1.22, 1.35, 0.48, 0.86, 0.42, 0.92, 0.14, 440.0, 0.72, 0.80},
     },
     {
         "jazz-club-grand",
         "Jazz Club Grand",
-        "Cauda media quente - ataque definido e sala pequena",
-        {0.66, 0.13, 0.35, 1.05, 1.0, 0.48, 0.70, 0.72, 0.98, 0.24, 440.0, 0.95, 0.83},
+        "Cauda media quente - grave cheio e sala pequena",
+        {0.58, 0.130, 0.30, 0.92, 0.65, 0.60, 0.86, 0.66, 1.10, 0.18, 440.0, 0.90, 0.80},
     },
     {
         "cathedral-hall",
         "Cathedral Hall",
-        "Cauda de concerto em sala ampla - reverberacao longa",
-        {0.55, 0.125, 0.20, 1.0, 0.85, 0.70, 0.62, 0.95, 1.30, 0.70, 440.0, 1.05, 0.78},
+        "Cauda de concerto em sala ampla - cauda longa e espacosa",
+        {0.50, 0.126, 0.22, 0.84, 0.60, 0.82, 0.90, 0.92, 1.42, 0.58, 440.0, 0.96, 0.76},
     },
     {
         "pop-bright",
         "Pop Bright",
-        "Martelos duros e brilho moderno - corta bem na mixagem",
-        {0.95, 0.10, 0.22, 0.95, 0.75, 0.40, 0.50, 1.0, 0.85, 0.14, 441.0, 1.15, 0.78},
+        "Ataque moderno com corpo acustico - corta bem na mixagem",
+        {0.78, 0.108, 0.22, 0.82, 0.48, 0.48, 0.70, 0.95, 0.96, 0.10, 441.0, 1.05, 0.76},
     },
     {
         "synth-analog-lead",
@@ -220,9 +224,9 @@ inline PartialBank computeElectricPartials(
   const double bright = params.hammerHardness;
   const int model = params.instrument;
 
-  for (int n = 1; n <= kMaxPartials; ++n) {
+  for (int n = 1; n <= kMaxElectricPartials; ++n) {
     double ratio = static_cast<double>(n);
-    if (model == kRhodes && n == kMaxPartials) ratio = 7.1;  // tine bell component
+    if (model == kRhodes && n == kMaxElectricPartials) ratio = 7.1;  // tine bell component
     const double freq = f0 * ratio;
     if (freq >= nyquist * 0.92) break;
     const double nd = static_cast<double>(n);
@@ -230,11 +234,11 @@ inline PartialBank computeElectricPartials(
     double amp = 0.0, decaySec = 1.0, dampedDecaySec = 0.2;
     if (model == kRhodes) {
       const double tineRoll = 2.6 - bright * 0.9 - vel * 0.7;
-      amp = n == kMaxPartials ? (0.10 + 0.35 * bright) * vel * vel
-                              : std::pow(nd, -std::max(1.2, tineRoll));
+      amp = n == kMaxElectricPartials ? (0.10 + 0.35 * bright) * vel * vel
+                                      : std::pow(nd, -std::max(1.2, tineRoll));
       if (n == 2) amp *= 0.6 + 0.5 * vel;  // bark grows with velocity
       const double base = (3.6 * std::pow(0.965, static_cast<double>(nMidi - 21)) + 0.9) * params.decayScale;
-      decaySec = n == kMaxPartials ? 0.12 + 0.1 * bright : base / (1.0 + 0.55 * (nd - 1.0));
+      decaySec = n == kMaxElectricPartials ? 0.12 + 0.1 * bright : base / (1.0 + 0.55 * (nd - 1.0));
       dampedDecaySec = std::min(decaySec, 0.09);
     } else if (model == kSynth) {
       amp = 1.0 / nd;  // sawtooth
@@ -284,13 +288,17 @@ inline PartialBank computeVoicePartials(
   }
 
   const double effectiveHardness = params.hammerHardness * (unaCorda ? 0.68 : 1.0);
-  const double rolloffExp = 2.35 - effectiveHardness * 0.95 - vel * 0.65;
+  const double rolloffExp = 2.15 - effectiveHardness * 0.78 - vel * 0.52;
   const double cutoffHz =
-      (680.0 + 5200.0 * effectiveHardness * (0.28 + 0.92 * vel * vel)) *
-      (0.45 + 0.65 * params.lidPosition);
+      (950.0 + 6800.0 * effectiveHardness * (0.35 + 0.85 * vel * vel)) *
+      (0.55 + 0.55 * params.lidPosition);
 
+  // Long bass and tenor aftersound is a defining part of an acoustic grand.
+  // The old curve reached only about 1.6 s at C4 and made every preset sound
+  // closer to an electric piano. This curve gives roughly 23 s at A0 and 8 s
+  // at C4 before the preset's decay scale is applied.
   const double baseDecaySec =
-      (5.4 * std::pow(0.958, static_cast<double>(nMidi - 21)) + 0.55) * params.decayScale;
+      (22.0 * std::pow(0.970, static_cast<double>(nMidi - 21)) + 1.1) * params.decayScale;
   const bool hasDamper = nMidi < 89;
 
   PartialBank bank{};
@@ -300,11 +308,16 @@ inline PartialBank computeVoicePartials(
     const double freq = partialFrequencyHz(f0, n, B);
     if (freq >= nyquist * 0.92) break;
 
-    const double strikeW = 0.22 + 0.78 * strikePointWeight(n, params.strikePoint);
+    const double strikeW = 0.18 + 0.82 * strikePointWeight(n, params.strikePoint);
     const double harmonicDecay = std::pow(static_cast<double>(n), -std::max(0.65, rolloffExp));
     const double hammerFilter = 1.0 / std::sqrt(1.0 + std::pow(freq / cutoffHz, 3.0));
-    const double bassBoost = (n == 1 && nMidi < 42) ? 0.78 : 1.0;
-    const double amp = strikeW * harmonicDecay * hammerFilter * bassBoost;
+
+    // The bridge and large spruce board transfer low-string energy efficiently.
+    // In particular, do not attenuate the bass fundamental: its weight is what
+    // makes a grand feel grounded instead of thin and metallic.
+    const double bridgeCoupling = 1.0 + 0.52 / (1.0 + std::pow(freq / 210.0, 2.0));
+    const double bassFundamental = (n == 1 && nMidi < 48) ? 1.42 : 1.0;
+    const double amp = strikeW * harmonicDecay * hammerFilter * bridgeCoupling * bassFundamental;
 
     const double nm1 = static_cast<double>(n - 1);
     const double decaySec =
@@ -316,11 +329,20 @@ inline PartialBank computeVoicePartials(
 
     const double unisonFactor = nMidi < 34 ? 0.35 : (nMidi < 45 ? 0.7 : 1.0);
     const double beatHz =
-        (params.unisonWidth > 0.01 && n <= 6)
+        (params.unisonWidth > 0.01 && n <= 8)
             ? freq * (std::pow(2.0, (params.unisonWidth * unisonFactor * (unaCorda ? 0.45 : 1.0)) / 1200.0) - 1.0)
             : 0.0;
 
-    bank.items[static_cast<size_t>(bank.count)] = {n, freq, amp, decaySec, dampedDecaySec, beatHz};
+    // Independent prompt and aftersound envelopes prevent the static,
+    // organ-like decay produced by a single exponential per partial.
+    const double earlyDecaySec = std::min(
+        decaySec,
+        (0.16 + 0.82 * std::exp(-static_cast<double>(nMidi - 21) / 45.0)) /
+            (1.0 + 0.16 * nm1));
+    const double earlyAmount = std::min(0.38, 0.20 + 0.012 * nm1);
+
+    bank.items[static_cast<size_t>(bank.count)] = {
+        n, freq, amp, decaySec, dampedDecaySec, beatHz, earlyDecaySec, earlyAmount};
     bank.count++;
     energy += amp;
   }

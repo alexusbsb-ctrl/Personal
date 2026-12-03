@@ -32,6 +32,23 @@ class StereoBiquad {
     a2 = (1.0 - alpha / A) / a0;
   }
 
+  void setLowShelf(double sampleRate, double freqHz, double gainDb) {
+    const double clampedFreq = std::min(sampleRate * 0.45, std::max(20.0, freqHz));
+    const double A = std::pow(10.0, gainDb / 40.0);
+    const double w0 = 2.0 * kPi * clampedFreq / sampleRate;
+    const double cosW = std::cos(w0);
+    const double sinW = std::sin(w0);
+    const double alpha = sinW * 0.7071067811865475244;
+    const double twoSqrtAAlpha = 2.0 * std::sqrt(A) * alpha;
+
+    const double a0 = (A + 1.0) + (A - 1.0) * cosW + twoSqrtAAlpha;
+    b0 = A * ((A + 1.0) - (A - 1.0) * cosW + twoSqrtAAlpha) / a0;
+    b1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * cosW) / a0;
+    b2 = A * ((A + 1.0) - (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
+    a1 = -2.0 * ((A - 1.0) + (A + 1.0) * cosW) / a0;
+    a2 = ((A + 1.0) + (A - 1.0) * cosW - twoSqrtAAlpha) / a0;
+  }
+
   void setLowpass(double sampleRate, double freqHz, double q) {
     const double clampedFreq = std::min(sampleRate * 0.45, std::max(40.0, freqHz));
     const double w0 = 2.0 * kPi * clampedFreq / sampleRate;
@@ -171,6 +188,7 @@ class PianoSynthEngine {
     sampleRate = std::max(22050.0, newSampleRate);
     reverb.prepare(sampleRate);
     for (auto& f : bodyFilters) f.reset();
+    bassShelf.reset();
     lidFilter.reset();
     allNotesOff();
     updateFilterCoefficients();
@@ -262,7 +280,15 @@ class PianoSynthEngine {
       md.decay = std::exp(-1.0 / std::max(0.01, p.decaySec * sampleRate));
       md.dampedDecay = std::exp(-1.0 / std::max(0.008, p.dampedDecaySec * sampleRate));
       md.beatW = p.beatHz > 0.0 ? (2.0 * kPi * p.beatHz) / sampleRate : 0.0;
-      md.beatPhase = (nextNoise() + 1.0) * kPi;
+      md.beatCos = std::cos(md.beatW);
+      md.beatSin = std::sin(md.beatW);
+      const double unisonPhase = (nextNoise() + 1.0) * kPi;
+      md.unisonPhaseC = std::cos(unisonPhase);
+      md.unisonPhaseS = std::sin(unisonPhase);
+      md.unisonMix = p.beatHz > 0.0 ? (n < 34 ? 0.18 : 0.30) : 0.0;
+      md.earlyEnv = 1.0;
+      md.earlyDecay = std::exp(-1.0 / std::max(0.01, p.earlyDecaySec * sampleRate));
+      md.earlyAmount = p.earlyAmount;
     }
   }
 
@@ -347,8 +373,24 @@ class PianoSynthEngine {
 
           double contribution = nextS;
           if (md.beatW > 0.0) {
-            md.beatPhase += md.beatW;
-            contribution *= 0.82 + 0.18 * std::cos(md.beatPhase);
+            // Sum a second, slightly detuned string instead of applying an LFO.
+            // The rotating phasor produces natural unison beating and phase
+            // cancellation without a periodic, electric-piano-like chorus.
+            const double secondary =
+                nextS * md.unisonPhaseC + nextC * md.unisonPhaseS;
+            contribution = nextS * (1.0 - md.unisonMix) + secondary * md.unisonMix;
+
+            const double nextPhaseC =
+                md.unisonPhaseC * md.beatCos - md.unisonPhaseS * md.beatSin;
+            const double nextPhaseS =
+                md.unisonPhaseC * md.beatSin + md.unisonPhaseS * md.beatCos;
+            md.unisonPhaseC = nextPhaseC;
+            md.unisonPhaseS = nextPhaseS;
+          }
+
+          if (md.earlyAmount > 0.0) {
+            contribution *= (1.0 - md.earlyAmount) + md.earlyAmount * md.earlyEnv;
+            md.earlyEnv *= md.earlyDecay;
           }
           sample += contribution;
         }
@@ -376,6 +418,10 @@ class PianoSynthEngine {
       // Soft-clip protection before body/reverb chain
       sumL = std::tanh(sumL * 1.15);
       sumR = std::tanh(sumR * 1.15);
+
+      // Broad low-frequency bridge/soundboard coupling restores the weight of
+      // long bass strings. Electric models keep their original tonal balance.
+      bassShelf.process(sumL, sumR);
 
       // Spruce soundboard modal body resonances
       for (auto& f : bodyFilters) {
@@ -416,7 +462,14 @@ class PianoSynthEngine {
     double decay = 0.9999;
     double dampedDecay = 0.995;
     double beatW = 0.0;
-    double beatPhase = 0.0;
+    double beatCos = 1.0;
+    double beatSin = 0.0;
+    double unisonPhaseC = 1.0;
+    double unisonPhaseS = 0.0;
+    double unisonMix = 0.0;
+    double earlyEnv = 1.0;
+    double earlyDecay = 0.999;
+    double earlyAmount = 0.0;
   };
 
   struct Voice {
@@ -467,6 +520,10 @@ class PianoSynthEngine {
           kBodySpecs[i].q,
           kBodySpecs[i].baseGain * params.soundboardResonance);
     }
+    const double bassGainDb = params.instrument == kPiano
+        ? 6.0 * params.soundboardResonance
+        : 0.0;
+    bassShelf.setLowShelf(sampleRate, 105.0, bassGainDb);
     const double lidCutoff = 1600.0 + std::pow(params.lidPosition, 1.8) * 14500.0;
     lidFilter.setLowpass(sampleRate, lidCutoff, 0.65);
   }
@@ -475,6 +532,7 @@ class PianoSynthEngine {
   PianoParams params = kPresets[0].params;
   std::array<Voice, kMaxVoices> voices{};
   std::array<StereoBiquad, 5> bodyFilters{};
+  StereoBiquad bassShelf{};
   StereoBiquad lidFilter{};
   ConcertHallReverb reverb{};
   bool sustain = false;
