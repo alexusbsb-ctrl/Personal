@@ -1,49 +1,37 @@
-# Physis Piano — VST3 de piano por modelagem física (C++ / JUCE)
+# Resonanz D-274 — VST3 Nativo (C++20 / JUCE)
 
-Nenhum sample: o som é calculado em tempo real.
+Instrumento virtual de piano de cauda acústico sintetizado por modelagem física e matemática em tempo real:
 
-## Física implementada (Source/DSP/PianoEngine.cpp)
-- **Cordas**: guias de onda digitais (equação de onda 1D discretizada), 1–3 cordas por tecla com desafinação de uníssono (batimentos).
-- **Inarmonicidade**: cadeia de filtros passa-tudo de dispersão (rigidez da corda, parâmetro B).
-- **Afinação exata**: passa-tudo de atraso fracionário compensando o atraso dos filtros.
-- **Perdas**: filtro passa-baixa no laço + ganho a partir do T60 por nota.
-- **Martelo**: pulso de força não linear do feltro (mais duro e curto com velocidade) com filtro pente da posição de impacto.
-- **Abafadores e pedal de sustain** (as 18 teclas agudas não têm abafador, como num piano real).
-- **Tampo harmônico**: banco de ressonadores modais. **Sala**: reverb Schroeder estéreo.
+- Cordas rígidas com inarmonicidade de Euler-Bernoulli (\(f_n = n f_0 \sqrt{1 + B n^2}\))
+- Curva de afinação esticada de Railsback e referência A4 ajustável (432–448 Hz)
+- Impacto não-linear martelo-corda com filtro pente de ponto de ataque (\(\alpha = x_h/L\))
+- Batimento de uníssono em tricordes, ressonância simpática e 20 teclas agudas sem abafador (MIDI 89+)
+- Tampo harmônico modal em abeto (5 formantes), tampa de cauda e reverberação de sala de concerto
+- 3 pedais MIDI: Sustain (CC64), Sostenuto (CC66) e Una Corda (CC67)
+- 4 presets acústicos: *Concert D-274*, *Studio M-180*, *Chamber Brillante* e *Feltro Cinema*
 
-## Timbre v3 (referência: pianos de cauda amostrados, ex. Salamander/Steinway D)
-- Duplo decaimento e batimentos (cordas/polarizações com perdas e afinações levemente diferentes).
-- Inarmonicidade com 2–4 estágios de dispersão (mais nos graves).
-- Brilho dependente da velocidade (toques leves bem mais escuros), pulso do feltro assimétrico.
-- Parciais fantasmas (não-linearidade leve da corda, cresce com a força do toque).
-- Batida do martelo/tecla no tampo e ruído do abafador ao soltar a tecla.
-- Tampo com 14 modos e ressonância simpática das cordas (mais forte com o pedal).
-- Reflexões iniciais + reverb estéreo mais denso, limitador suave na saída.
+## Compilação automática no GitHub (sem instalar nada)
 
-## Compilar
-Requisitos: CMake ≥ 3.22, compilador C++20 (Visual Studio 2022), Git.
+1. Conecte este projeto ao GitHub (ou faça push para um repositório no GitHub).
+2. Abra a aba **Actions** no GitHub e execute ou acompanhe o workflow **Build Resonanz D-274 VST3**.
+3. Ao terminar, baixe o arquivo `.zip` correspondente ao seu sistema em **Artifacts**:
+   - `Resonanz-D274-VST3-Windows.zip` (`.vst3`)
+   - `Resonanz-D274-VST3-macOS.zip` (`.vst3` + `.component` AU)
+   - `Resonanz-D274-VST3-Linux.zip` (`.vst3`)
+4. Para publicar uma **Release** automática com os binários prontos, crie uma tag `v1.0.0` e envie ao GitHub.
 
-```
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-```
-O JUCE é baixado automaticamente. Resultado:
-- VST3: `build/PhysisPiano_artefacts/Release/VST3/Physis Piano.vst3`
-- App standalone: `build/PhysisPiano_artefacts/Release/Standalone/`
+## Onde instalar o arquivo `.vst3` na sua DAW
 
-Copie o `.vst3` para `C:\Program Files\Common Files\VST3`.
+- **Windows:** `C:\Program Files\Common Files\VST3\`
+- **macOS:** `/Library/Audio/Plug-Ins/VST3/` (e `/Library/Audio/Plug-Ins/Components/` para AU)
+- **Linux:** `~/.vst3/`
 
-Licença: o JUCE exige licença própria (GPLv3 ou comercial) para distribuição.
+## Compilação local (opcional)
 
-## Compilação no GitHub (só Windows)
+Requer CMake 3.22+ e um compilador C++20 (MSVC, Clang ou GCC). O JUCE 8.0.6 é baixado automaticamente pelo CMake.
 
-1. Crie um repositório no GitHub e envie o conteúdo desta pasta (incluindo `.github/`).
-2. A cada push, a aba **Actions** compila o plugin para Windows.
-3. Baixe o `.vst3` em **Actions → execução → Artifacts**.
-4. Para gerar uma Release com o arquivo, crie uma tag: `git tag v0.1.0 && git push --tags`.
-
-### Compilar localmente
-```
+```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
 ```
