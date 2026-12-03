@@ -57,7 +57,7 @@ struct PartialBank {
   int count = 0;
 };
 
-inline constexpr std::array<PianoPreset, 10> kPresets{{
+inline constexpr std::array<PianoPreset, 14> kPresets{{
     {
         "concert-d274",
         "Concert D-274",
@@ -81,6 +81,30 @@ inline constexpr std::array<PianoPreset, 10> kPresets{{
         "Feltro Cinema",
         "Feltro macio entre martelos e cordas",
         {0.22, 0.16, 0.62, 0.80, 1.35, 0.72, 0.82, 0.38, 1.25, 0.48, 438.0, 0.85, 0.88},
+    },
+    {
+        "vintage-upright",
+        "Vintage Upright",
+        "Piano de armario antigo - cordas curtas e leve desafinacao",
+        {0.58, 0.14, 0.55, 1.45, 1.9, 0.35, 0.78, 0.50, 0.78, 0.18, 440.0, 0.70, 0.82},
+    },
+    {
+        "jazz-club-grand",
+        "Jazz Club Grand",
+        "Cauda media quente - ataque definido e sala pequena",
+        {0.66, 0.13, 0.35, 1.05, 1.0, 0.48, 0.70, 0.72, 0.98, 0.24, 440.0, 0.95, 0.83},
+    },
+    {
+        "cathedral-hall",
+        "Cathedral Hall",
+        "Cauda de concerto em sala ampla - reverberacao longa",
+        {0.55, 0.125, 0.20, 1.0, 0.85, 0.70, 0.62, 0.95, 1.30, 0.70, 440.0, 1.05, 0.78},
+    },
+    {
+        "pop-bright",
+        "Pop Bright",
+        "Martelos duros e brilho moderno - corta bem na mixagem",
+        {0.95, 0.10, 0.22, 0.95, 0.75, 0.40, 0.50, 1.0, 0.85, 0.14, 441.0, 1.15, 0.78},
     },
     {
         "synth-analog-lead",
