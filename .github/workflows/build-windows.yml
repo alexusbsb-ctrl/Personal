@@ -1,4 +1,4 @@
-name: Compilar VST3 Windows
+name: Compilar Windows Standalone e VST3
 on:
   push:
     branches: ['**']
@@ -16,11 +16,23 @@ jobs:
         run: cmake --build build --config Release --parallel 2
       - name: Testar modelagem física
         run: ctest --test-dir build -C Release --output-on-failure
-      - name: Publicar VST3 e aplicativo independente
+      - name: Preparar ZIP portátil independente
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release/Resonanz-Bass-Standalone | Out-Null
+          Copy-Item 'build/ResonanzBass_artefacts/Release/Standalone/*.exe' release/Resonanz-Bass-Standalone/
+          Copy-Item WINDOWS-STANDALONE.md,LICENSE release/Resonanz-Bass-Standalone/
+          Compress-Archive -Path release/Resonanz-Bass-Standalone -DestinationPath release/Resonanz-Bass-Standalone-Windows-x64.zip
+      - name: Publicar aplicativo independente
         uses: actions/upload-artifact@v4
         with:
-          name: Resonanz-Bass-Windows-x64
+          name: Resonanz-Bass-Standalone-Windows-x64
+          path: release/Resonanz-Bass-Standalone-Windows-x64.zip
+          if-no-files-found: error
+      - name: Publicar VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: Resonanz-Bass-VST3-Windows-x64
           path: |
             build/ResonanzBass_artefacts/Release/VST3/*.vst3
-            build/ResonanzBass_artefacts/Release/Standalone/*.exe
           if-no-files-found: error
