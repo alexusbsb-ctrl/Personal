@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "StringModel.h"
+#include "BassPresets.h"
 class BassProcessor : public juce::AudioProcessor {
 public:
     BassProcessor();
@@ -14,7 +15,7 @@ public:
     bool acceptsMidi() const override {return true;}
     bool producesMidi() const override {return false;}
     double getTailLengthSeconds() const override {return 9;}
-    int getNumPrograms() override {return 4;}
+    int getNumPrograms() override {return BassPresets::count;}
     int getCurrentProgram() override {return program;}
     void setCurrentProgram(int) override;
     const juce::String getProgramName(int) override;

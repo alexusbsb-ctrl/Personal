@@ -50,14 +50,14 @@ void BassProcessor::processBlock(juce::AudioBuffer<float>& out,juce::MidiBuffer&
     for(int c=0;c<out.getNumChannels();++c) for(int i=0;i<out.getNumSamples();++i) out.setSample(c,i,std::tanh(out.getSample(c,i)*gain));
     meter.store(out.getNumSamples()>0?out.getMagnitude(0,out.getNumSamples()):0);
 }
-const juce::String BassProcessor::getProgramName(int i) {return juce::StringArray{"Studio Finger","Vintage Warm","Modern Slap","Muted Pocket"}[juce::jlimit(0,3,i)];}
+const juce::String BassProcessor::getProgramName(int i) {return BassPresets::get(i).name;}
 void BassProcessor::setCurrentProgram(int i) {
-    program=juce::jlimit(0,3,i);
-    const float settings[4][6]={{.65f,.6f,.22f,.65f,.4f,0},{.8f,.3f,.3f,.3f,.7f,0},{.55f,.9f,.12f,.8f,.3f,2},{.2f,.35f,.25f,.5f,.6f,3}};
+    program=BassPresets::clampIndex(i);
+    const auto& settings=BassPresets::get(program).values;
     const char* ids[]={"decay","brightness","position","pickup","body","technique"};
-    for(int k=0;k<6;++k) if(auto* p=state.getParameter(ids[k])) {p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(settings[program][k]));p->endChangeGesture();}
+    for(int k=0;k<6;++k) if(auto* p=state.getParameter(ids[k])) {p->beginChangeGesture();p->setValueNotifyingHost(p->convertTo0to1(settings[static_cast<size_t>(k)]));p->endChangeGesture();}
 }
 void BassProcessor::getStateInformation(juce::MemoryBlock& data) {auto tree=state.copyState();tree.setProperty("program",program,nullptr);if(auto xml=tree.createXml())copyXmlToBinary(*xml,data);}
-void BassProcessor::setStateInformation(const void* data,int size) {if(auto xml=getXmlFromBinary(data,size))if(xml->hasTagName(state.state.getType())) {auto tree=juce::ValueTree::fromXml(*xml);program=juce::jlimit(0,3,int(tree.getProperty("program",0)));state.replaceState(tree);}}
+void BassProcessor::setStateInformation(const void* data,int size) {if(auto xml=getXmlFromBinary(data,size))if(xml->hasTagName(state.state.getType())) {auto tree=juce::ValueTree::fromXml(*xml);program=BassPresets::clampIndex(int(tree.getProperty("program",0)));state.replaceState(tree);}}
 juce::AudioProcessorEditor* BassProcessor::createEditor(){return new BassEditor(*this);}
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new BassProcessor();}
